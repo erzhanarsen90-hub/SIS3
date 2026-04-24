@@ -1,0 +1,49 @@
+version: "3.9"
+
+services:
+
+  fastapi:
+    build: .
+    container_name: iris_fastapi
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models   # share trained model with host
+    restart: unless-stopped
+
+  streamlit:
+    image: python:3.11-slim
+    container_name: iris_streamlit
+    working_dir: /app
+    volumes:
+      - ./frontend:/app/frontend
+      - ./requirements.txt:/app/requirements.txt
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://fastapi:8000
+    command: >
+      bash -c "pip install --no-cache-dir streamlit requests &&
+               streamlit run frontend/streamlit_app.py
+               --server.port=8501 --server.address=0.0.0.0"
+    depends_on:
+      - fastapi
+    restart: unless-stopped
+
+  mlflow:
+    image: python:3.11-slim
+    container_name: iris_mlflow
+    working_dir: /mlflow
+    volumes:
+      - ./mlruns:/mlflow/mlruns
+      - ./mlartifacts:/mlflow/mlartifacts
+    ports:
+      - "5000:5000"
+    command: >
+      bash -c "pip install --no-cache-dir mlflow &&
+               mlflow server
+               --host 0.0.0.0
+               --port 5000
+               --backend-store-uri /mlflow/mlruns
+               --default-artifact-root /mlflow/mlartifacts"
+    restart: unless-stopped
